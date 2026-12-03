@@ -185,6 +185,7 @@ export function registerSocialHandlers(
         senderAvatar: avatar,
         isHost: role === "HOST",
         content: data.content,
+        replyTo: data.replyTo,
       });
 
       callback({ ok: true, message });

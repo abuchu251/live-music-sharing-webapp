@@ -13,6 +13,7 @@ import {
   X,
   ListMusic,
   ArrowLeft,
+  Reply,
 } from "lucide-react";
 import { extractYouTubeVideoId, extractYouTubePlaylistId } from "../../utils/youtube";
 import { copyToClipboard } from "../../utils/clipboard";
@@ -23,7 +24,7 @@ import {
   type YouTubeSearchResult,
   type YouTubePlaylistResult,
 } from "../../services/api";
-import type { QueueItem, ChatMessage } from "@synctune/shared-types";
+import type { QueueItem, ChatMessage, ChatReplyReference } from "@synctune/shared-types";
 import type { MockParticipant } from "./mockData";
 
 export interface RoomSidebarProps {
@@ -38,7 +39,7 @@ export interface RoomSidebarProps {
   onAddSong: (title: string, videoId: string, duration?: number) => void;
   onAddSongsBatch?: (items: Array<{ videoId: string; title?: string; duration?: number }>) => void;
   onRemoveSong: (songId: string) => void;
-  onSendMessage: (content: string) => void;
+  onSendMessage: (content: string, replyTo?: ChatReplyReference) => void;
   onPlaySong?: (song: QueueItem, index: number) => void;
   onReorderQueue?: (newQueue: QueueItem[]) => void;
   onSetRole?: (participantId: string, role: "COHOST" | "LISTENER") => void;
@@ -92,6 +93,8 @@ export const RoomSidebar: React.FC<RoomSidebarProps> = ({
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [newSongInput, setNewSongInput] = useState("");
   const [chatInput, setChatInput] = useState("");
+  const [replyingTo, setReplyingTo] = useState<ChatReplyReference | null>(null);
+  const chatInputRef = useRef<HTMLInputElement>(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [searchMode, setSearchMode] = useState<"video" | "playlist">("video");
   const [isSearching, setIsSearching] = useState(false);
@@ -266,8 +269,9 @@ export const RoomSidebar: React.FC<RoomSidebarProps> = ({
   const handleChatSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!chatInput.trim()) return;
-    onSendMessage(chatInput.trim());
+    onSendMessage(chatInput.trim(), replyingTo || undefined);
     setChatInput("");
+    setReplyingTo(null);
   };
 
   const handleEmojiClick = (emoji: string) => {
@@ -853,10 +857,22 @@ export const RoomSidebar: React.FC<RoomSidebarProps> = ({
             ) : (
               chatMessages.map((msg) => {
                 const isMe = msg.senderUsername === currentUser.username;
+                const triggerReply = () => {
+                  setReplyingTo({
+                    id: msg.id,
+                    senderUsername: msg.senderUsername,
+                    content: msg.content,
+                  });
+                  setTimeout(() => chatInputRef.current?.focus(), 0);
+                };
+
                 return (
                   <div
                     key={msg.id}
-                    className={`flex flex-col text-xs ${isMe ? "items-end" : "items-start"}`}
+                    id={`chat-msg-${msg.id}`}
+                    onDoubleClick={triggerReply}
+                    title="Double-click to reply"
+                    className={`group flex flex-col text-xs ${isMe ? "items-end" : "items-start"}`}
                   >
                     <div className="flex items-center gap-1.5 mb-0.5 text-tertiary text-[11px]">
                       <span>{msg.senderAvatar || "💬"}</span>
@@ -864,14 +880,44 @@ export const RoomSidebar: React.FC<RoomSidebarProps> = ({
                       <span className="font-mono text-[10px]">
                         {new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                       </span>
+                      <button
+                        type="button"
+                        onClick={triggerReply}
+                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 rounded hover:bg-surface-container text-tertiary hover:text-primary transition-opacity cursor-pointer"
+                        title="Reply to message"
+                      >
+                        <Reply className="w-3 h-3" />
+                      </button>
                     </div>
                     <div
-                      className={`px-3 py-1.5 rounded-lg max-w-[85%] break-words ${
+                      className={`px-3 py-1.5 rounded-lg max-w-[85%] break-words cursor-pointer select-text ${
                         isMe
                           ? "bg-primary text-white"
                           : "bg-surface-container border border-outline-variant/60 text-on-surface"
                       }`}
                     >
+                      {msg.replyTo && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const el = document.getElementById(`chat-msg-${msg.replyTo!.id}`);
+                            el?.scrollIntoView({ behavior: "smooth", block: "center" });
+                          }}
+                          className={`w-full text-left mb-1.5 pl-2 pr-2 py-1 rounded border-l-2 text-[11px] block cursor-pointer transition-colors ${
+                            isMe
+                              ? "bg-black/15 border-white/80 text-white/95 hover:bg-black/25"
+                              : "bg-surface-container-lowest border-primary text-on-surface hover:bg-surface-container-low"
+                          }`}
+                        >
+                          <span className={`font-bold block truncate text-[10px] ${isMe ? "text-white" : "text-primary"}`}>
+                            {msg.replyTo.senderUsername}
+                          </span>
+                          <span className={`block truncate text-[10px] ${isMe ? "text-white/85" : "text-tertiary"}`}>
+                            {formatChatContent(msg.replyTo.content)}
+                          </span>
+                        </button>
+                      )}
                       {formatChatContent(msg.content)}
                     </div>
                   </div>
@@ -881,11 +927,40 @@ export const RoomSidebar: React.FC<RoomSidebarProps> = ({
             <div ref={chatEndRef} />
           </div>
 
+          {/* WhatsApp / Telegram-style Holding Reply Preview Bar */}
+          {replyingTo && (
+            <div className="mt-1.5 px-2.5 py-1.5 rounded-t-lg bg-surface-container border border-b-0 border-outline-variant/70 border-l-2 border-l-primary flex items-center justify-between gap-2 animate-in fade-in">
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] font-bold text-primary truncate flex items-center gap-1">
+                  <Reply className="w-3 h-3 shrink-0" />
+                  <span>Replying to {replyingTo.senderUsername}</span>
+                </p>
+                <p className="text-[11px] text-tertiary truncate">
+                  {formatChatContent(replyingTo.content)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReplyingTo(null)}
+                className="p-1 rounded hover:bg-surface-container-high text-tertiary hover:text-on-surface cursor-pointer shrink-0"
+                title="Cancel reply"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* Chat Input Form */}
-          <form onSubmit={handleChatSubmit} className="pt-2 flex items-center gap-1.5 border-t border-outline-variant/60">
+          <form
+            onSubmit={handleChatSubmit}
+            className={`pt-2 flex items-center gap-1.5 ${
+              replyingTo ? "" : "border-t border-outline-variant/60"
+            }`}
+          >
             <input
+              ref={chatInputRef}
               type="text"
-              placeholder="Send message or drop YouTube link..."
+              placeholder={replyingTo ? `Reply to ${replyingTo.senderUsername}...` : "Send message or double-click to reply..."}
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
               className="flex-1 px-3 py-1.5 text-xs rounded-lg bg-surface border border-outline-variant text-on-surface placeholder-tertiary focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"

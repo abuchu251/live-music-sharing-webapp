@@ -19,7 +19,7 @@ import { RoomSidebar } from "../features/room/RoomSidebar";
 import { Button } from "../components/ui/Button";
 import { getRoom } from "../services/api";
 import { connectSocket, getSocket } from "../services/socket";
-import type { Room, Participant, RoomStatus, QueueItem, ChatMessage, PlaybackState } from "@synctune/shared-types";
+import type { Room, Participant, RoomStatus, QueueItem, ChatMessage, ChatReplyReference, PlaybackState } from "@synctune/shared-types";
 import type { MockParticipant } from "../features/room/mockData";
 
 const DESK_AVATARS = ["🎧", "🎵", "🎸", "🎹", "🎷", "💿", "📻", "🎤", "🎛️", "☕"];
@@ -101,7 +101,14 @@ export const ListeningRoomPage: React.FC<ListeningRoomPageProps> = ({ roomIdOver
     const handleSwMessage = (event: MessageEvent) => {
       if (event.data?.type === "NOTIFICATION_REPLY" && event.data?.content) {
         const socket = getSocket();
-        socket.emit("chat:send", { content: event.data.content }, () => {});
+        socket.emit(
+          "chat:send",
+          {
+            content: event.data.content,
+            replyTo: event.data.replyTo,
+          },
+          () => {}
+        );
       }
     };
     navigator.serviceWorker.addEventListener("message", handleSwMessage);
@@ -348,7 +355,15 @@ export const ListeningRoomPage: React.FC<ListeningRoomPageProps> = ({ roomIdOver
                     const opts: any = {
                       body,
                       icon: "/favicon.svg",
-                      data: { roomId, senderUsername: newMsg.senderUsername },
+                      data: {
+                        roomId,
+                        senderUsername: newMsg.senderUsername,
+                        replyTo: {
+                          id: newMsg.id,
+                          senderUsername: newMsg.senderUsername,
+                          content: body,
+                        },
+                      },
                       actions: [
                         { action: "reply", title: "Reply", type: "text", placeholder: "Type a reply..." },
                       ],
@@ -601,9 +616,9 @@ export const ListeningRoomPage: React.FC<ListeningRoomPageProps> = ({ roomIdOver
     );
   };
 
-  const handleSendMessage = (content: string) => {
+  const handleSendMessage = (content: string, replyTo?: ChatReplyReference) => {
     const socket = getSocket();
-    socket.emit("chat:send", { content }, (res) => {
+    socket.emit("chat:send", { content, replyTo }, (res) => {
       if (!res.ok) {
         alert(res.error || "Failed to send chat message.");
       }
@@ -1047,7 +1062,18 @@ export const ListeningRoomPage: React.FC<ListeningRoomPageProps> = ({ roomIdOver
                   const clean = toastReplyText.trim();
                   if (!clean) return;
                   const socket = getSocket();
-                  socket.emit("chat:send", { content: `@${chatToast.senderUsername} ${clean}` }, () => {});
+                  socket.emit(
+                    "chat:send",
+                    {
+                      content: clean,
+                      replyTo: {
+                        id: chatToast.id,
+                        senderUsername: chatToast.senderUsername,
+                        content: chatToast.content,
+                      },
+                    },
+                    () => {}
+                  );
                   setChatToast(null);
                   setToastReplyActive(false);
                   setToastReplyText("");

@@ -1,5 +1,11 @@
 // ─── Chat ─────────────────────────────────────────────────
 
+export interface ChatReplyReference {
+  id: string;
+  senderUsername: string;
+  content: string;
+}
+
 export interface ChatMessage {
   id: string;
   roomId: string;
@@ -9,4 +15,5 @@ export interface ChatMessage {
   content: string;
   timestamp: number;
   isHost: boolean;
+  replyTo?: ChatReplyReference;
 }

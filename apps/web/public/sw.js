@@ -13,15 +13,15 @@ self.addEventListener('notificationclick', (event) => {
   // If user clicked the inline Reply action in Windows/Chrome notification
   if (event.action === 'reply' && event.reply) {
     const replyText = event.reply;
-    const { senderUsername } = event.notification.data || {};
-    const content = senderUsername ? `@${senderUsername} ${replyText}` : replyText;
+    const { replyTo } = event.notification.data || {};
 
     event.waitUntil(
       self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
         for (const client of clients) {
           client.postMessage({
             type: 'NOTIFICATION_REPLY',
-            content,
+            content: replyText,
+            replyTo,
           });
         }
       })

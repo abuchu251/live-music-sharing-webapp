@@ -1,5 +1,5 @@
 import { nanoid } from "nanoid";
-import type { ChatMessage } from "@synctune/shared-types";
+import type { ChatMessage, ChatReplyReference } from "@synctune/shared-types";
 import { AppError } from "../../middleware/errorHandler.js";
 import { prisma, isDatabaseReady } from "../../db/prisma.js";
 
@@ -85,8 +85,9 @@ export class ChatService {
     senderAvatar: string;
     isHost: boolean;
     content: string;
+    replyTo?: ChatReplyReference;
   }): ChatMessage {
-    const { roomId, senderId, senderUsername, senderAvatar, isHost, content } = params;
+    const { roomId, senderId, senderUsername, senderAvatar, isHost, content, replyTo } = params;
 
     const trimmed = content.trim();
     if (!trimmed) {
@@ -116,6 +117,15 @@ export class ChatService {
     validTimestamps.push(now);
     rateLimitMap.set(senderId, validTimestamps);
 
+    const sanitizedReply =
+      replyTo && replyTo.id && replyTo.senderUsername
+        ? {
+            id: String(replyTo.id).slice(0, 64),
+            senderUsername: this.sanitizeContent(String(replyTo.senderUsername).slice(0, 50)),
+            content: this.sanitizeContent(String(replyTo.content || "").trim().slice(0, 120)),
+          }
+        : undefined;
+
     const message: ChatMessage = {
       id: `chat-${nanoid(8)}`,
       roomId,
@@ -125,6 +135,7 @@ export class ChatService {
       content: this.sanitizeContent(trimmed),
       timestamp: now,
       isHost,
+      ...(sanitizedReply ? { replyTo: sanitizedReply } : {}),
     };
 
     this.addMessageToRoom(roomId, message);

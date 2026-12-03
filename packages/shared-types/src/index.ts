@@ -18,7 +18,7 @@ export type {
   JoinRoomRequest,
   JoinRoomResponse,
 } from "./room.js";
-export type { ChatMessage } from "./chat.js";
+export type { ChatMessage, ChatReplyReference } from "./chat.js";
 export type {
   User,
   AuthSessionUser,

@@ -1,7 +1,7 @@
 import type { Participant } from "./participant.js";
 import type { PlaybackState, PlaybackCommand } from "./playback.js";
 import type { Room, QueueItem } from "./room.js";
-import type { ChatMessage } from "./chat.js";
+import type { ChatMessage, ChatReplyReference } from "./chat.js";
 
 // ─── Socket.IO Event Type Maps ────────────────────────────
 
@@ -61,7 +61,7 @@ export interface ClientToServerEvents {
 
   // Chat events
   "chat:send": (
-    data: { content: string },
+    data: { content: string; replyTo?: ChatReplyReference },
     callback: (response: { ok: boolean; message?: ChatMessage; error?: string }) => void
   ) => void;
 
